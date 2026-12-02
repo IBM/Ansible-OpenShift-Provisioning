@@ -8,11 +8,13 @@
   tags: ssh_copy_id, ssh
   ansible.builtin.include_vars: "{{ inventory_dir }}/group_vars/all.yaml"
 
+# ssh-keygen finds the host whether known_hosts entries are hashed (HashKnownHosts yes) or not,
+# and matches the whole host name, so 10.0.0.1 does not also remove 10.0.0.12.
 - name: Delete SSH key from known hosts if it already exists for idempotency
   tags: ssh_copy_id, ssh
-  ansible.builtin.lineinfile:
+  ansible.builtin.known_hosts:
     path: "~/.ssh/known_hosts"
-    search_string: "{{ ssh_target[0] }}"
+    name: "{{ ssh_target[0] }}"
     state: absent
 
 - name: Use template file to create expect script
@@ -20,7 +22,8 @@
   ansible.builtin.template:
     src: ssh-copy-id.exp.j2
     dest: "{{ role_path }}/files/ssh-copy-id-expect-pass.exp"
-    force: yes
+    force: true
+    mode: "0600"
   vars:
     remote_home: "{{ ansible_env.HOME }}"
   delegate_to: 127.0.0.1
@@ -30,6 +33,7 @@
   ansible.builtin.copy:
     src: "{{ role_path }}/files/ssh-copy-id-expect-pass.exp"
     dest: "~/.ssh/ssh-copy-id-expect-pass.exp"
+    mode: "0600"
   register: ssh_copy
   when: "inventory_hostname != '127.0.0.1'"
 
@@ -53,7 +57,7 @@
 
 - name: Copy SSH ID from jumphost to remote host with pre-provided password.
   tags: ssh_copy_id, ssh
-  ansible.builtin.shell: "expect {{ ansible_env.HOME }}/.ssh/ssh-copy-id-expect-pass.exp"
+  ansible.builtin.command: "expect {{ ansible_env.HOME }}/.ssh/ssh-copy-id-expect-pass.exp"
   register: ssh_copy
   when: "inventory_hostname != '127.0.0.1'"
 
@@ -82,4 +86,5 @@
   ansible.builtin.file:
     path: "{{ role_path }}/files/"
     state: directory
+    mode: "0755"
   delegate_to: 127.0.0.1
