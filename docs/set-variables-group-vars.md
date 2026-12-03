@@ -334,7 +334,7 @@ same with `architecture: multi` | `ocp_download_url: https://mirror.openshift.co
 **pkgs_galaxy** | A list of Ansible Galaxy collections that will be installed during the setup playbook. The collections listed are required. | [ ibm.ibm_zhmc, community.general, community.crypto, ansible.posix, community.libvirt ]
 **pkgs_controller** | A list of packages that will be installed on the machine running Ansible during the setup playbook. | [ openssh, expect, sshuttle ]
 **pkgs_kvm** | A list of packages that will be installed on the KVM Host during the setup_kvm_host playbook. | [ libguestfs, libvirt-client, libvirt-daemon-config-network, libvirt-daemon-kvm, cockpit-machines, virt-top, qemu-kvm, python3-lxml, python3-libvirt, cockpit, lvm2, httpd, python3-policycoreutils, policycoreutils-python-utils, firewalld ]
-**pkgs_bastion** | A list of packages that will be installed on the bastion during the setup_bastion playbook. Feel free to add more as needed, just make sure to follow the same list format. | [ haproxy, httpd, bind, bind-utils, expect, firewalld, mod_ssl, python3-policycoreutils, rsync ]
+**pkgs_bastion** | A list of packages that will be installed on the bastion during the setup_bastion playbook. Feel free to add more as needed, just make sure to follow the same list format. | [ haproxy, httpd, bind, bind-utils, expect, firewalld, mod_ssl, python3-policycoreutils, policycoreutils-python-utils, rsync ]
 **pkgs_zvm** | A list of packages that will be installed in case of HCP (zVM nodes) or LPAR installation. | [ git, python3-pip, python3-devel, openssl-devel, rust, cargo, libffi-devel, wget, tar, jq, gcc, make, x3270, python39 ]
 
 ## Proxy (Optional)
@@ -395,7 +395,7 @@ same with `architecture: multi` | `ocp_download_url: https://mirror.openshift.co
 **hcp.oc_url** | URL for OC Client that you want to install on the host | https://... ..openshift-client-linux-4.13.0-ec.4.tar.gz
 **hcp.ansible_key_name** | ssh key name | ansible-ocpz
 **hcp.pkgs.kvm** | List of packages installed on the KVM host (`hcp.pkgs` also contains the lists `bastion`, `hcp` and `zvm`, see below) | [ libguestfs, libvirt-client, libvirt-daemon-config-network, libvirt-daemon-kvm, cockpit-machines, libvirt-devel, virt-top, qemu-kvm, python3-lxml, cockpit, lvm2 ]
-**hcp.pkgs.bastion** | List of packages installed on the bastion | [ haproxy, httpd, bind, bind-utils, expect, firewalld, mod_ssl, python3-policycoreutils, rsync ]
+**hcp.pkgs.bastion** | List of packages installed on the bastion | [ haproxy, httpd, bind, bind-utils, expect, firewalld, mod_ssl, python3-policycoreutils, policycoreutils-python-utils, rsync ]
 **hcp.pkgs.hcp** | List of packages installed on the host that runs the `oc`/`hcp` commands | [ make, jq, git, virt-install ]
 **hcp.pkgs.zvm** | List of packages installed for zVM/LPAR compute nodes | [ git, python3-pip, python3-devel, openssl-devel, rust, cargo, libffi-devel, wget, tar, jq, gcc, make, x3270, python39 ]
 **hcp.mce.version** | version for multicluster-engine Operator | 2.4
