@@ -29,6 +29,40 @@ ansible-playbook playbooks/setup_kvm_host.yaml --tags "section_2,section_3"
     * If that doesn't work, SSH into the bastion as root ("ssh root@\<bastion-ip-address-here\>") and then run, "export KUBECONFIG=/root/ocpinst/auth/kubeconfig" and then "oc whoami" and make sure it ouputs "system:admin". Then run the shell command from the role you would like to check on manually: i.e. 'oc get nodes', 'oc get co', etc.
     * Open the .openshift_install.log file for information on what happened and try to debug the issue.
 
+## Python Interpreter and Missing Module Errors (`seobject`, `selinux`, `policycoreutils-python`)
+
+If a task fails on a managed host (such as the bastion or KVM host) with an error such as:
+
+```text
+TASK [setup_bastion_services : Change permissive domain for haproxy]
+An exception occurred during task execution. To see the full traceback, use -vvv. The error was: ModuleNotFoundError: No module named 'seobject'
+fatal: [a3e06001]: FAILED! => {"changed": false, "msg": "Failed to import the required Python library (policycoreutils-python) on a3e06001's Python /usr/bin/python3.11. Please read the module documentation and install it in the appropriate location. If the required library is installed, but Ansible is using the wrong Python interpreter, please consult the documentation on ansible_python_interpreter"}
+```
+
+### Cause
+On Enterprise Linux (RHEL 8 / 9 / 10), system management RPM packages and libraries (such as `policycoreutils-python-utils` providing `seobject.py`, `selinux`, `firewall`, `libvirt`) are installed into the system default Python environment (`/usr/bin/python3`, which is Python 3.9 on RHEL 9).
+
+If a secondary Python version (e.g. Python 3.11 or 3.12) is installed on the managed host and `interpreter_python` is set to `auto` in `ansible.cfg`, Ansible's interpreter discovery may select `/usr/bin/python3.11`, which does not have the system RPM Python modules in its `site-packages`.
+
+### Solution
+1. **Configure `interpreter_python` in `ansible.cfg`:**
+   In `ansible.cfg` in the project root:
+   ```ini
+   [defaults]
+   interpreter_python=/usr/bin/python3
+   ```
+   When `playbooks/0_setup.yaml` runs, the `set_inventory` role automatically reads `interpreter_python` from `ansible.cfg` and injects `ansible_python_interpreter=<path>` into your inventory [`hosts`](../inventories/default/hosts) file for all managed hosts (bastion, file server, KVM/LPAR hosts). If `interpreter_python` is set to `auto`, Ansible's automatic discovery is used instead.
+
+2. **Verify the required package is installed on the managed host:**
+   Ensure `policycoreutils-python-utils` is installed:
+   ```bash
+   dnf install -y policycoreutils-python-utils python3-policycoreutils
+   ```
+   Verify that `seobject` is importable with the system Python:
+   ```bash
+   python3 -c "import seobject; print('seobject OK')"
+   ```
+
 ## LPAR ABI Boot Issues
 
 For issues specific to booting LPARs via HMC and `tessia-baselib` (STOMP failures,

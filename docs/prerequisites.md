@@ -83,6 +83,17 @@ ansible-galaxy collection install ibm.ibm_zhmc
 ```
 xcode-select --install
 ```
+
+### Ansible Configuration (`ansible.cfg`)
+
+The repository includes an `ansible.cfg` file with preconfigured defaults for inventory paths, roles, SSH connection multiplexing, and Python interpreter discovery.
+
+Key parameter to note:
+* **`interpreter_python`**: Defaults to `auto` (Ansible automatic interpreter discovery).
+  * If multiple Python interpreters are installed on a managed host (e.g. Python 3.11 alongside platform Python 3.9 on RHEL), Ansible might select an interpreter where system RPM bindings (such as `policycoreutils-python-utils` / `seobject`, `selinux`, `firewalld`, `libvirt`) are not available. In this case, set `interpreter_python=/usr/bin/python3` (or the specific path to the platform Python) in `ansible.cfg`.
+  * When `playbooks/0_setup.yaml` runs, the `set_inventory` role automatically reads `interpreter_python` from `ansible.cfg` and writes it to the inventory [`hosts`](../inventories/default/hosts) file (unless set to `auto`).
+  * See the [Troubleshooting Guide](troubleshooting.md#python-interpreter-and-missing-module-errors-seobject-selinux-policycoreutils-python) for more details.
+
 ## Inventory Configuration (schema v2 required)
 
 This project requires inventory files in **schema version 2** format. The

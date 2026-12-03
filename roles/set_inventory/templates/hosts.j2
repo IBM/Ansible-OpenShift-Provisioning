@@ -1,18 +1,21 @@
+{% set _cfg_file = ansible_config_file | default('ansible.cfg') %}
+{% set _cfg_interpreter = lookup('ini', 'interpreter_python section=defaults file=' ~ _cfg_file) | default('', true) | trim %}
+{% set _interp_arg = (' ansible_python_interpreter=' ~ _cfg_interpreter) if (_cfg_interpreter | length > 0 and not _cfg_interpreter.startswith('auto')) else '' %}
 [localhost]
 127.0.0.1 ansible_connection=local ansible_become_password='{{ '{{' }} controller_sudo_pass {{ '}}' }}'
 
 [file_server]
-{{ env.file_server.ip }} ansible_user={{ env.file_server.user }} ansible_become_password='{{ '{{' }} env.file_server.pass {{ '}}' }}'
+{{ env.file_server.ip }} ansible_user={{ env.file_server.user }} ansible_become_password='{{ '{{' }} env.file_server.pass {{ '}}' }}'{{ _interp_arg }}
 
 [kvm_host]
 {% if env.z.lpar1.hostname is defined and env.z.lpar1.hostname is not none and env.z.lpar1.hostname | string | trim | length > 0 %}
-{{ env.z.lpar1.hostname }} ansible_host={{ env.z.lpar1.ip }} ansible_user={{ env.z.lpar1.user }} ansible_become_password='{{ '{{' }} env.z.lpar1.pass {{ '}}' }}'
+{{ env.z.lpar1.hostname }} ansible_host={{ env.z.lpar1.ip }} ansible_user={{ env.z.lpar1.user }} ansible_become_password='{{ '{{' }} env.z.lpar1.pass {{ '}}' }}'{{ _interp_arg }}
 {% endif %}
 {% if env.z.lpar2.hostname is defined and env.z.lpar2.hostname is not none and env.z.lpar2.hostname | string | trim | length > 0 %}
-{{ env.z.lpar2.hostname }} ansible_host={{ env.z.lpar2.ip }} ansible_user={{ env.z.lpar2.user }} ansible_become_password='{{ '{{' }} env.z.lpar2.pass {{ '}}' }}'
+{{ env.z.lpar2.hostname }} ansible_host={{ env.z.lpar2.ip }} ansible_user={{ env.z.lpar2.user }} ansible_become_password='{{ '{{' }} env.z.lpar2.pass {{ '}}' }}'{{ _interp_arg }}
 {% endif %}
 {% if env.z.lpar3.hostname is defined and env.z.lpar3.hostname is not none and env.z.lpar3.hostname | string | trim | length > 0 %}
-{{ env.z.lpar3.hostname }} ansible_host={{ env.z.lpar3.ip }} ansible_user={{ env.z.lpar3.user }} ansible_become_password='{{ '{{' }} env.z.lpar3.pass {{ '}}' }}'
+{{ env.z.lpar3.hostname }} ansible_host={{ env.z.lpar3.ip }} ansible_user={{ env.z.lpar3.user }} ansible_become_password='{{ '{{' }} env.z.lpar3.pass {{ '}}' }}'{{ _interp_arg }}
 {% endif %}
 
 {% if day2_inventory_hosts | default([]) | length > 0 %}
@@ -26,7 +29,7 @@
 {{ '[zvm_host]' }}
 {% for item in range( zvm.nodes | length ) %}
 {%   if zvm.nodes[item].name is defined and zvm.nodes[item].name %}
-{{ zvm.nodes[item].name | string + ' ansible_host=' + zvm.nodes[item].interface.ip | string + ' ansible_user=' +  zvm.nodes[item].user | string + ' ansible_become_password=' +  zvm.nodes[item].password | string }}
+{{ zvm.nodes[item].name | string + ' ansible_host=' + zvm.nodes[item].interface.ip | string + ' ansible_user=' +  zvm.nodes[item].user | string + ' ansible_become_password=' +  zvm.nodes[item].password | string }}{{ _interp_arg }}
 {%   endif %}
 {% endfor %}
 {% endif %}
@@ -35,18 +38,18 @@
 {% for _bn in bastion_nodes | default([]) %}
 {%   set _bv = lookup('file', inventory_dir + '/host_vars/' + _bn + '.yaml') | from_yaml %}
 {%   if ( env.network_mode | upper == 'NAT' ) and ( env.jumphost.name is not none ) and ( env.jumphost.ip is not none ) %}
-{{ _bv.bastion.networking.hostname }} ansible_host={{ _bv.bastion.networking.ip }} ansible_user={{ _bv.bastion.access.user }} ansible_become_password='{{ _bv.bastion.access.pass }}' ansible_ssh_common_args='-o StrictHostKeyChecking=no -o ProxyCommand="ssh -i {{ ssh_private_key_path }} -o StrictHostKeyChecking=no -W %h:%p {{ env.jumphost.user }}@{{ env.jumphost.ip }}"'
+{{ _bv.bastion.networking.hostname }} ansible_host={{ _bv.bastion.networking.ip }} ansible_user={{ _bv.bastion.access.user }} ansible_become_password='{{ _bv.bastion.access.pass }}'{{ _interp_arg }} ansible_ssh_common_args='-o StrictHostKeyChecking=no -o ProxyCommand="ssh -i {{ ssh_private_key_path }} -o StrictHostKeyChecking=no -W %h:%p {{ env.jumphost.user }}@{{ env.jumphost.ip }}"'
 {%   else %}
-{{ _bv.bastion.networking.hostname }} ansible_host={{ _bv.bastion.networking.ip }} ansible_user={{ _bv.bastion.access.user }} ansible_become_password='{{ _bv.bastion.access.pass }}'
+{{ _bv.bastion.networking.hostname }} ansible_host={{ _bv.bastion.networking.ip }} ansible_user={{ _bv.bastion.access.user }} ansible_become_password='{{ _bv.bastion.access.pass }}'{{ _interp_arg }}
 {%   endif %}
 {% endfor %}
 
 {% if ( env.network_mode | upper == 'NAT' ) and ( env.jumphost.name is not none ) and ( env.jumphost.ip is not none ) and ( env.jumphost.user is not none ) and ( env.jumphost.pass is not none ) -%}
 {{ '[jumphost]' }}
-{{ env.jumphost.name }} ansible_host={{ env.jumphost.ip }} ansible_user={{ env.jumphost.user }} ansible_become_password='{{ '{{' }} env.jumphost.pass {{ '}}' }}'
+{{ env.jumphost.name }} ansible_host={{ env.jumphost.ip }} ansible_user={{ env.jumphost.user }} ansible_become_password='{{ '{{' }} env.jumphost.pass {{ '}}' }}'{{ _interp_arg }}
 {% endif -%}
 
 {% if ( disconnected.enabled )  %}
 {{ '[mirrorhost]' }}
-{{ disconnected.mirroring.host.name | string + ' ansible_host=' + disconnected.mirroring.host.ip | string + ' ansible_user=' + disconnected.mirroring.host.user | string + ' ansible_become_password=' + disconnected.mirroring.host.pass | string }}
+{{ disconnected.mirroring.host.name | string + ' ansible_host=' + disconnected.mirroring.host.ip | string + ' ansible_user=' + disconnected.mirroring.host.user | string + ' ansible_become_password=' + disconnected.mirroring.host.pass | string }}{{ _interp_arg }}
 {% endif -%}
