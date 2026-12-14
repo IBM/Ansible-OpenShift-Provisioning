@@ -112,11 +112,19 @@ all new logons also block.
 for the configured HMC user is reached.
 
 **Fix**:
-1. The `--deactivate_first` block in `boot_lpar_abi.py` now uses `try/finally` to
-   guarantee `_session.logoff()` even if an exception occurs.
-2. To recover immediately: log into the HMC GUI → **User Management** → your HMC user
+1. `boot_lpar_abi.py` (and the UPI `boot_lpar.py`) log off from the HMC in an `atexit`
+   handler, so the session is closed also when the boot fails with an exception. SIGTERM
+   and SIGINT are turned into a normal exit so that the handler runs. The ABI script also
+   aborts by itself after `--overall_timeout` seconds (derived from `abi_lpar_boot_timeout`),
+   because a kill by the Ansible task timeout cannot be handled. The `--deactivate_first`
+   step reuses the session opened by the login, so one LPAR boot uses one HMC session.
+   A process killed with SIGKILL still leaves its session behind.
+2. The REST polling for OS messages (patch `rest_poll_errors`) raises after 30 failed
+   requests in a row instead of ignoring the errors, so a dead session ends the boot
+   instead of waiting for the timeout.
+3. To recover immediately: log into the HMC GUI → **User Management** → your HMC user
    → **Active Sessions** → delete all sessions.
-3. Alternatively wait 10–30 minutes for the HMC to expire idle sessions automatically.
+4. Alternatively wait 10–30 minutes for the HMC to expire idle sessions automatically.
 
 ---
 
@@ -237,6 +245,23 @@ prevent future accidental upgrades.
 
 ---
 
+### 12. Booting several LPARs in parallel (`env.lpar_boot_mode`)
+
+By default the LPARs are booted one after the other (`env.lpar_boot_mode: sequential`).
+With `env.lpar_boot_mode: parallel` the rendezvous host (the first control node) is booted
+and awaited first. The other LPARs are then booted in batches of at most
+`env.lpar_boot_parallel_max` (default 3). If one boot of a batch fails, the play fails after
+the batch is finished, and the failed LPARs and their output are listed.
+
+**Warning**: every LPAR boot opens its own HMC session and sends a burst of requests
+(deactivate, load, OS message polling) to the same HMC and CPC. With more than 3 LPARs
+this might cause problems on HMC level, such as HTTP 409 busy errors, 500,263 load races,
+status timeouts, or a full HMC session pool (see issue 5). The play prints a warning in
+this case. If you see such errors, lower `env.lpar_boot_parallel_max` or switch back to
+`env.lpar_boot_mode: sequential`.
+
+---
+
 ## Configuration Reference
 
 ### `secrets.yaml` variables for LPAR boot
@@ -283,3 +308,4 @@ All patches are applied by `roles/patch_tessia_baselib` on every playbook run.
 | `send_os_cmd_retry` | Retries `send_os_command` on HTTP 409,332 (LPAR not yet in operating state) |
 | `rest_os_messages` | Replaces entire STOMP channel with HMC REST `list-os-messages` polling |
 | `operating_wait` | Waits for LPAR to reach `operating` status before sending OS commands |
+| `rest_poll_errors` | Raises after 30 failed OS message polls in a row instead of ignoring them |

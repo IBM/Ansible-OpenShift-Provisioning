@@ -79,19 +79,12 @@
     - name: Support for LPAR ABI
       when: installation_type | lower == 'lpar' and abi.flag is defined and abi.flag is true
       block:
-        - name: Boot LPAR control nodes with ABI agent
+        # Boots the control nodes first, then the compute nodes. env.lpar_boot_mode selects
+        # 'sequential' (default) or 'parallel' (rendezvous host first, then the others in parallel).
+        - name: Boot LPAR nodes with ABI agent
           ansible.builtin.include_role:
             name: boot_LPAR_abi
-          loop: "{{ env.cluster.nodes.control.vm_name }}"
-          loop_control:
-            loop_var: item
-
-        - name: Boot LPAR compute nodes with ABI agent
-          ansible.builtin.include_role:
-            name: boot_LPAR_abi
-          loop: "{{ env.cluster.nodes.compute.vm_name | default([]) | select('string') | list }}"
-          loop_control:
-            loop_var: item
+            tasks_from: boot_all
 
 - name: Setup SSH agent
   tags: ssh_to_nodes

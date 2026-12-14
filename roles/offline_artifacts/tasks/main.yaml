@@ -1,33 +1,35 @@
 ---
 - name: Offline Artifacts
   block:
-    - name: Get user home directory  
-      shell: >
-          getent passwd {{ ansible_user }} | awk -F: '{ print $6 }'
+    - name: Get user home directory
+      ansible.builtin.shell: |
+        set -o pipefail
+        getent passwd {{ ansible_user }} | awk -F: '{ print $6 }'
       changed_when: false
       register: user_home
 
     - name: Delete OCP download directory for idempotency.
       become: true
-      file:
+      ansible.builtin.file:
         path: "{{ user_home.stdout }}/ocp_pkgs"
         state: absent
 
-    - name: Create OCP download directory  
-      file:
+    - name: Create OCP download directory
+      ansible.builtin.file:
         path: "{{ user_home.stdout }}/ocp_pkgs"
         state: directory
+        mode: "0755"
 
-    - name: Unzip OCP client and oc-mirror  
+    - name: Unzip OCP client and oc-mirror
       ansible.builtin.unarchive:
         src: "{{ item }}"
         dest: "{{ user_home.stdout }}/ocp_pkgs/"
-        remote_src: yes
+        remote_src: true
       loop:
         - "{{ env.file_server.protocol }}://{{ env.file_server.user + ':' + env.file_server.pass + '@' if env.file_server.protocol == 'ftp' else '' }}{{ env.file_server.ip }}{{ ':' + env.file_server.port if env.file_server.port | default('') | length > 0 else '' }}/{{ disconnected.mirroring.file_server.clients_dir }}/{{ disconnected.mirroring.file_server.oc_mirror_tgz }}"
         - "{{ disconnected.mirroring.client_download.ocp_download_url }}{{ disconnected.mirroring.client_download.ocp_client_tgz }}"
 
-    - name: Copy kubectl, oc, and oc-mirror binaries to /usr/local/sbin  
+    - name: Copy kubectl, oc, and oc-mirror binaries to /usr/local/sbin
       become: true
       ansible.builtin.copy:
         src: "{{ user_home.stdout }}/ocp_pkgs/{{ item }}"
@@ -35,44 +37,47 @@
         owner: root
         group: root
         mode: "755"
-        remote_src: yes
+        remote_src: true
       loop:
         - kubectl
         - oc
         - oc-mirror
 
-    - name: Check if directory {{ user_home.stdout }}/.docker exists  
+    - name: Check if the .docker directory exists in the user home directory
       ansible.builtin.stat:
         path: "{{ user_home.stdout }}/.docker"
       register: home_docker
 
-    - name: Create directory {{ user_home.stdout }}/.docker  
-      file:
+    - name: Create the .docker directory in the user home directory
+      ansible.builtin.file:
         path: "{{ user_home.stdout }}/.docker"
         state: directory
+        mode: "0755"
       when: not home_docker.stat.exists
 
-    - name: create pull secret file for mirroring  
+    - name: create pull secret file for mirroring
       ansible.builtin.template:
         src: mirror-secret.json.j2
         dest: "{{ user_home.stdout }}/.docker/config.json"
-        backup: yes
-        force: yes
+        mode: "0600"
+        backup: true
+        force: true
 
-    - name: create ca cert file for adding to ca trust when ca is not trusted and updating ca trust  
+    - name: create ca cert file for adding to ca trust when ca is not trusted and updating ca trust
       become: true
+      when: not disconnected.registry.ca_trusted
       block:
         - name: create ca cert file when ca is untrusted
           ansible.builtin.template:
             src: ca.crt.j2
             dest: /etc/pki/ca-trust/source/anchors/registry.crt
-            force: yes
+            mode: "0644"
+            force: true
         - name: update ca trust with the cert file
           ansible.builtin.shell: |
             set -o pipefail
             update-ca-trust
-      when: not disconnected.registry.ca_trusted
-    
+
     - name: run the oc adm release extract command
       block:
         - name: run the oc adm release extract command
@@ -88,7 +93,7 @@
           ansible.builtin.debug:
             var: cmd_oc_extract
 
-        - name: Copy openshift-install binaries to /usr/local/sbin  
+        - name: Copy openshift-install binaries to /usr/local/sbin
           become: true
           ansible.builtin.copy:
             src: "{{ user_home.stdout }}/ocp_pkgs/openshift-install"
@@ -96,10 +101,10 @@
             owner: root
             group: root
             mode: "755"
-            remote_src: yes
+            remote_src: true
 
     - name: Install NMState package
-      ansible.builtin.yum:
+      ansible.builtin.dnf:
         name: nmstate
-        state: latest
-        skip_broken: yes
+        state: present
+        skip_broken: true

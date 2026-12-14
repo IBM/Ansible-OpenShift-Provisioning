@@ -3,36 +3,42 @@
 # cert-manager handles internal TLS certificate management for OCP Virtualization
 # and is required for IBM Secure Execution (SE) VM deployments on s390x.
 
+- name: cert-manager | Create manifest work directory
+  ansible.builtin.file:
+    path: "{{ ocp_virt_workdir }}"
+    state: directory
+    mode: '0755'
+
 - name: cert-manager | Create Namespace manifest
   ansible.builtin.template:
     src: Namespace.yaml.j2
-    dest: /root/ansible_workdir/cert-manager-Namespace.yaml
+    dest: "{{ ocp_virt_workdir }}/cert-manager-Namespace.yaml"
     mode: '0644'
 
 - name: cert-manager | Apply Namespace
-  ansible.builtin.command: oc apply -f /root/ansible_workdir/cert-manager-Namespace.yaml
+  ansible.builtin.command: oc apply -f {{ ocp_virt_workdir }}/cert-manager-Namespace.yaml
   register: _cert_manager_apply_namespace
   changed_when: "'unchanged' not in _cert_manager_apply_namespace.stdout"
 
 - name: cert-manager | Create OperatorGroup manifest
   ansible.builtin.template:
     src: OperatorGroup.yaml.j2
-    dest: /root/ansible_workdir/cert-manager-OperatorGroup.yaml
+    dest: "{{ ocp_virt_workdir }}/cert-manager-OperatorGroup.yaml"
     mode: '0644'
 
 - name: cert-manager | Apply OperatorGroup
-  ansible.builtin.command: oc apply -f /root/ansible_workdir/cert-manager-OperatorGroup.yaml
+  ansible.builtin.command: oc apply -f {{ ocp_virt_workdir }}/cert-manager-OperatorGroup.yaml
   register: _cert_manager_apply_operatorgroup
   changed_when: "'unchanged' not in _cert_manager_apply_operatorgroup.stdout"
 
 - name: cert-manager | Create Subscription manifest
   ansible.builtin.template:
     src: Subscription.yaml.j2
-    dest: /root/ansible_workdir/cert-manager-Subscription.yaml
+    dest: "{{ ocp_virt_workdir }}/cert-manager-Subscription.yaml"
     mode: '0644'
 
 - name: cert-manager | Apply Subscription
-  ansible.builtin.command: oc apply -f /root/ansible_workdir/cert-manager-Subscription.yaml
+  ansible.builtin.command: oc apply -f {{ ocp_virt_workdir }}/cert-manager-Subscription.yaml
   register: _cert_manager_apply_subscription
   changed_when: "'unchanged' not in _cert_manager_apply_subscription.stdout"
 

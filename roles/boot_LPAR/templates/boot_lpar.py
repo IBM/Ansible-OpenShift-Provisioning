@@ -1,6 +1,9 @@
 from tessia.baselib.hypervisors.hmc import hmc
+import atexit
 import logging
 import argparse
+import signal
+import sys
 
 def list_of_strings(arg):
     return arg.split(',')
@@ -36,6 +39,13 @@ parser.add_argument("--status_timeout", type=int, help="Timeout in seconds waiti
 parser.add_argument("--log_level", type=str, help="can be of type INFO or DEBUG")
 args = parser.parse_args()
 
+# Turn termination signals into SystemExit so that the atexit handler registered
+# below logs off from the HMC. SIGKILL cannot be handled.
+def _terminate(signum, frame):
+    raise SystemExit(f"ERROR: terminated by signal {signum}")
+
+signal.signal(signal.SIGTERM, _terminate)
+signal.signal(signal.SIGINT, _terminate)
 
 # Example usage:
 # cpc_name = "CPC_NAME" # this is the CEC/CPC hosting the target LPAR
@@ -55,8 +65,17 @@ if args.log_level == "DEBUG":
     consoleHandler.setFormatter(formatter)
     hmc._logger.addHandler(consoleHandler)
     hmc._logger.setLevel(logging.DEBUG)
-# We must be logged in before submitting any command.
-hmc.login()
+
+def _hmc_logoff():
+    """Close the HMC API session. Registered with atexit, so it also runs when the boot fails."""
+    try:
+        hmc.logoff()
+    except ConnectionError:
+        pass  # not logged in or already logged off
+    except Exception as exc:
+        print(f"WARNING: HMC logoff failed: {exc}", file=sys.stderr)
+
+atexit.register(_hmc_logoff)
 
 # Here we define the parameters of the guest to be started.
 lpar_name = args.lparname.upper() if args.lparname else args.lparname
@@ -101,5 +120,9 @@ elif args.livedisktype.lower() == "scsi":
     lpar_parameters["boot_params"]["uuid"] = args.livediskuuid
 else:
     raise Exception(f"Unsupported livedisktype: {args.livedisktype}")
+
+# We must be logged in before submitting any command. Logged in only after the
+# parameters above are validated, so that a bad parameter does not open a session.
+hmc.login()
 hmc.start(lpar_name, lpar_cpu, lpar_memory, lpar_parameters)
-hmc.logoff()
+_hmc_logoff()

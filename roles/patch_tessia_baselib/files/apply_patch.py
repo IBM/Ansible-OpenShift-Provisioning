@@ -607,6 +607,38 @@ PATCHES = {
                         'status_timeout',
                         int(__import__('os').environ.get('TESSIA_LOAD_STATUS_TIMEOUT', 300))))""",
     ),
+
+    # -------------------------------------------------------------------------
+    # Patch 10: DO NOT SWALLOW PERSISTENT OS-MESSAGE POLLING ERRORS
+    # The REST polling receiver added by patch 8 ignores every exception and
+    # simply returns "no messages". An expired or broken HMC session then looks
+    # like a console that stays silent, and the failure only surfaces when the
+    # (long) overall timeout fires. Transient errors are still tolerated, but
+    # 30 consecutive failures are raised so that the boot aborts and the HMC
+    # session is logged off by the caller.
+    # -------------------------------------------------------------------------
+    "rest_poll_errors": (
+        """\
+                    try:
+                        resp = self._lpar.manager.session.get(
+                            self._lpar.uri + '/operations/list-os-messages')
+                        msgs = resp.get('os-messages', [])
+                    except Exception:
+                        msgs = []""",
+        """\
+                    try:
+                        resp = self._lpar.manager.session.get(
+                            self._lpar.uri + '/operations/list-os-messages')
+                        msgs = resp.get('os-messages', [])
+                        self._poll_errors = 0
+                    except Exception as _exc:
+                        self._poll_errors = getattr(self, '_poll_errors', 0) + 1
+                        if self._poll_errors >= 30:
+                            raise RuntimeError(
+                                'HMC OS message polling failed %d times in a row: %s'
+                                % (self._poll_errors, _exc)) from _exc
+                        msgs = []""",
+    ),
 }
 
 

@@ -466,12 +466,27 @@ ansible-playbook playbooks/operators/install_ocp_virt.yaml --ask-vault-pass
   fails with a clear message on older versions.
 * The cluster must be installed on LPAR nodes. VM scheduling requires hardware virtualisation
   at the LPAR level.
+* **CPU model (`ocp_virt.hyperconverged.default_cpu_model`)** is written to
+  `spec.defaultCPUModel` of the `HyperConverged` CR and applies to all VMs that do not set
+  their own CPU model.
+    * IBM Z / LinuxONE (s390x): set it to the model matching your hardware (`gen15a`,
+      `gen15b`, `gen16a`, `gen16b`, `gen17a` or `gen17b`; see `operators.yaml.template`).
+    * **ARM (aarch64) and x86 clusters: set it to an empty string** (`default_cpu_model: ""`).
+      The `genNN` values are s390x-only; the field is then omitted and the cluster default
+      is used.
+    * The VM guest image must match the architecture of the cluster nodes (for example an
+      s390x qcow2 on an s390x cluster); OpenShift Virtualization does not emulate other
+      architectures.
+    * Changing the value on a running cluster: re-run the playbook or run
+      `oc patch hyperconverged kubevirt-hyperconverged -n openshift-cnv --type merge -p '{"spec":{"defaultCPUModel":"gen16a"}}'`.
+      Running VMs pick up the new model after a restart.
 * A default StorageClass must exist before running. Storage provisioner setup (ODF, HPP, etc.)
   is out of scope — complete it first, then run this playbook.
 * The `stable` channel always resolves to the OCP Virt version matching the cluster.
   Pin to a specific release with `ocp_virt.channel: stable-4.22`.
-* The test VM requires an s390x qcow2 guest image (e.g. RHEL 9 KVM Guest Image for s390x)
-  reachable over HTTP(S) from the cluster nodes, for example hosted on the bastion file server.
+* The test VM requires a qcow2 guest image matching `ocp_virt.test_vm.architecture`
+  (default `s390x`, e.g. RHEL 9 KVM Guest Image for s390x) reachable over HTTP(S) from the
+  cluster nodes, for example hosted on the bastion file server. See *Test VM architecture* below.
   The playbook only checks reachability from the bastion and prints a warning if that fails;
   CDI downloads the image from the cluster network, so a failed import is reported by the
   failure diagnostics instead.
@@ -513,9 +528,11 @@ migration requires the disks to be accessible from both the source and the targe
 it must support shared `ReadWriteMany` volumes.
 ### Requirements
 * OCP Virt (`kubevirt-hyperconverged`) already installed and HyperConverged Available
-* `ocp_virt.test_vm.image_url` set to an s390x qcow2 HTTP(S) URL in `operators.yaml`
+* `ocp_virt.test_vm.image_url` set to a qcow2 HTTP(S) URL in `operators.yaml` whose
+  architecture matches `ocp_virt.test_vm.architecture` (see *Test VM architecture* below)
 * Default StorageClass present (CDI needs it for the DataVolume), or
-  `ocp_virt.test_vm.storage_class` set
+  `ocp_virt.test_vm.storage_class` set (a single class or a list, see *Testing several
+  storage classes* below)
 * For the migration test: at least two schedulable worker nodes with enough free memory
   for a second `virt-launcher` pod, and a StorageClass that supports `ReadWriteMany`
 ### Usage
@@ -555,6 +572,76 @@ ocp_virt:
   result (`<source node> -> <target node>`)
 * **Deletes** the namespace when `test_vm.keep: false` (default — smoke test behaviour)
 * **Leaves** the VM and namespace in place when `test_vm.keep: true`
+### Testing several storage classes
+`ocp_virt.test_vm.storage_class` accepts a single storage class, a **list**, or an empty
+string (cluster default StorageClass). With a list, the playbook creates one test VM per
+storage class and runs the complete flow (DataVolume import, optional data disk, VM Ready,
+optional live migration) for each of them, one after the other, in `test_vm.namespace`.
+
+**Set `test_vm.keep: false` when you test several storage classes.** With `keep: true` one VM
+with its disks per class stays behind (five classes = five VMs and ten PVCs), so every tested
+storage class keeps being used after the test. The playbook checks this and prints a warning
+(`WARNING: <n> storage classes are tested with ocp_virt.test_vm.keep: true ...`) at the start of
+the run; it does not stop, so you can still use `keep: true` deliberately, for example to log
+in to the VMs afterwards.
+```yaml
+ocp_virt:
+  test_vm:
+    keep: false              # recommended for several storage classes
+    storage_class:
+      - "ibm-spectrum-scale-consistency-group"
+      - "ibm-spectrum-scale-sample"
+      - "ibm-spectrum-scale-lightweight"
+      - "ibm-spectrum-scale-internal"
+      - "ibm-spectrum-scale-fileset"
+    data_disk:
+      create: true
+      storage_class: ""        # empty = same class as the root disk of each VM
+    migration:
+      enabled: true
+```
+* A single class (string or one-element list) keeps the configured VM name. With several
+  classes the VMs are named `<name>-1`, `<name>-2`, ... in list order (storage class names can
+  be too long for the resource names derived from the VM name); the PVC column of
+  `oc get pvc -n <namespace>` shows the class of each volume.
+* A failing class does **not** stop the run: the failure diagnostics of that VM are printed,
+  and the next class is tested. At the end the playbook prints one line per class
+  (`[PASSED]` / `[FAILED]` with the failed task) and then fails if at least one class failed.
+  A class that does not exist fails immediately, without waiting for a timeout.
+* `dv_timeout` and `vm_timeout` apply to **each** VM, so the worst-case runtime grows with the
+  number of classes. With `keep: false` the namespace, and so all VMs, is deleted after the
+  last class was tested.
+* `test_vm.data_disk.storage_class`, when set, is used for the data disk of every VM.
+
+### Test VM architecture
+The architecture of the test VM is set with `ocp_virt.test_vm.architecture` (default `s390x`).
+It is written to `spec.template.spec.architecture` of the `VirtualMachine`, and the machine
+type is derived from it unless `ocp_virt.test_vm.machine_type` is set:
+
+| Platform | `architecture` | Default machine type |
+|---|---|---|
+| x86 | `amd64` | `q35` |
+| ARM (aarch64) | `arm64` | `virt` |
+| IBM Z / LinuxONE | `s390x` | `s390-ccw-virtio` |
+| IBM Power | `ppc64le` | `pseries` |
+
+```yaml
+ocp_virt:
+  hyperconverged:
+    default_cpu_model: ""      # empty for every architecture except s390x
+  test_vm:
+    architecture: arm64        # amd64 | arm64 | s390x | ppc64le
+    image_url: "http://<file_server>/pub/Fedora-Cloud-Base-Generic-43.aarch64.qcow2"
+```
+* The `image_url` must be a qcow2 image of the **same architecture**, and the cluster needs at
+  least one schedulable node of that architecture. OpenShift Virtualization does not emulate
+  other architectures: an `arm64` VM cannot run on an s390x-only cluster, and the VM stays
+  unscheduled or does not boot. Neither the image architecture nor the node architectures
+  are checked by the playbook.
+* An unsupported `architecture` value fails the play before anything is created.
+* `ocp_virt.hyperconverged.default_cpu_model` must be `""` for `amd64`, `arm64` and `ppc64le`;
+  the `genNN` models only exist on s390x.
+
 ### Notes
 * `test_vm.ssh_public_key` left empty → bastion's `~/.ssh/id_ed25519.pub` is injected automatically
 * The playbook verifies HyperConverged is Available before creating the VM
@@ -577,9 +664,28 @@ ocp_virt:
 The VM is only available after the run when `test_vm.keep: true`. When `keep: true`, the
 playbook prints the exact login commands at the end of the run.
 
-The VM is created for user `cloud-user` with the bastion's public key injected through
-cloud-init (no password is set). The VM sits on the pod network (masquerade), so its IP is
+The VM is created for user `ocp_virt.test_vm.user` (default `cloud-user`) with the bastion's
+public key injected through cloud-init. No password is set unless `ocp_virt.test_vm.password`
+is configured. The VM sits on the pod network (masquerade), so its IP is
 a pod IP that the bastion cannot normally reach directly; log in with `virtctl` instead.
+
+Cloud images (for example Fedora Cloud, whose default user is `fedora`) ship without a
+password. Cloud-init creates/renames the login user to `test_vm.user` on first boot, so
+`virtctl ssh <test_vm.user>@...` works, and `virtctl console` only works when a password is set.
+
+To allow login with a user and password as well as with an SSH key, set in `operators.yaml`
+and recreate the VM (cloud-init applies the settings on the first boot of a VM):
+```yaml
+ocp_virt:
+  test_vm:
+    user: cloud-user
+    password: "{{ vault_test_vm_password }}"   # or a literal string; empty = key-only
+    ssh_public_key: ""                         # empty = bastion's public key; or a literal key
+```
+This renders `password`, `chpasswd: {expire: false}` and `ssh_pwauth: true` into the cloud-init
+user data, so password login works on both the serial console and SSH. The password is stored
+in clear text in the `VirtualMachine` resource (and in the rendered manifest, mode `0600`),
+so use it for test VMs only.
 
 On the bastion:
 ```
@@ -589,17 +695,24 @@ oc get vmi ocp-virt-test -n ocp-virt-test          # VM must be Running
 # SSH with the private key matching the injected public key
 virtctl ssh cloud-user@vmi/ocp-virt-test -n ocp-virt-test -i ~/.ssh/id_ed25519
 
-# Serial console (exit with Ctrl+]); needs a password, so SSH is preferred
+# Serial console (exit with Ctrl+]); needs test_vm.password to be set
 virtctl console ocp-virt-test -n ocp-virt-test
 ```
-Replace `ocp-virt-test` with `test_vm.name` / `test_vm.namespace` if you changed them.
+Replace `ocp-virt-test` with `test_vm.name` / `test_vm.namespace` (and `cloud-user` with
+`test_vm.user`) if you changed them.
+
+Changing the settings on an **existing** VM: edit `operators.yaml` and re-run
+`create_test_vm.yaml` after deleting the VM (`oc delete vm ocp-virt-test -n ocp-virt-test`),
+or set the password inside the guest after logging in with the SSH key:
+`sudo passwd <user>` and, for SSH password login,
+`sudo sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config.d/*.conf /etc/ssh/sshd_config && sudo systemctl restart sshd`.
 
 * `install_ocp_virt.yaml` installs `virtctl` on the bastion (`ocp_virt.virtctl.install: true`).
   If it is missing (for example when `install_ocp_virt.yaml` was run with
   `virtctl.install: false`), download it from the cluster:
   `oc get consoleclidownload virtctl-clidownloads-kubevirt-hyperconverged -o jsonpath='{.spec.links[*].href}'`
 * Without `virtctl`, SSH through the node running the VM:
-  `ssh -J core@<node> cloud-user@<vmi-ip>` (node and IP from `oc get vmi <vm> -n <ns> -o wide`).
+  `ssh -J core@<node> <test_vm.user>@<vmi-ip>` (node and IP from `oc get vmi <vm> -n <ns> -o wide`).
 * If no bastion public key was found and `test_vm.ssh_public_key` was empty, key login is
   not possible. Set `test_vm.ssh_public_key` and recreate the VM.
 * Inside the guest, the data disk is available as `/dev/disk/by-id/virtio-datadisk`.
@@ -608,13 +721,20 @@ Replace `ocp-virt-test` with `test_vm.name` / `test_vm.namespace` if you changed
 ## Uninstall OpenShift Virtualization (playbooks/operators/uninstall_ocp_virt.yaml)
 ### Overview
 Removes OpenShift Virtualization, cert-manager, and NFD from the cluster in reverse
-installation order. Follows the OCP 4.22 uninstall procedure. All `VirtualMachine`
-and `VirtualMachineInstance` objects must be deleted before running — the playbook
-aborts with a clear message if any remain.
+installation order. Follows the OCP 4.22 uninstall procedure. All `VirtualMachine`,
+`VirtualMachineInstance` and `DataVolume` objects must be deleted before running — the
+playbook aborts with a clear message if any remain (CDI refuses to be uninstalled while
+DataVolumes exist; the HyperConverged deletion is rejected otherwise). Use the force option
+to have the playbook delete them for you.
 ### Usage
 ```
 ansible-playbook playbooks/operators/uninstall_ocp_virt.yaml \
   -e ocp_virt_uninstall_confirm=true --ask-vault-pass
+```
+Force: delete all VMs, DataVolumes and related objects first, then uninstall:
+```
+ansible-playbook playbooks/operators/uninstall_ocp_virt.yaml \
+  -e ocp_virt_uninstall_confirm=true -e ocp_virt_uninstall_force=true --ask-vault-pass
 ```
 ### Outcomes
 * `HyperConverged` CR deleted — virtualization stack deactivated.
@@ -626,7 +746,27 @@ ansible-playbook playbooks/operators/uninstall_ocp_virt.yaml \
 * **Requires `-e ocp_virt_uninstall_confirm=true`** — the play aborts immediately
   without this flag to prevent accidental runs. The variable has no default; setting it in
   `operators.yaml` or other vars files is not supported — pass it on the command line.
-* Will abort with a clear message if any VMs or VMIs still exist on the cluster.
+* Will abort with a clear message if any VMs, VMIs or DataVolumes still exist on the cluster
+  (without `-e ocp_virt_uninstall_force=true`). This also happens when the HyperConverged
+  deletion fails with `admission webhook "cdi-validate.cdi.kubevirt.io" denied the request:
+  rejecting the uninstall request, since there are still N DataVolumes present`.
+* **Force option `-e ocp_virt_uninstall_force=true`** (in addition to the confirm flag; also
+  command line only, default `false`). **This deletes the following objects in ALL
+  namespaces of the cluster, not only those created by this project** — the objects are
+  listed in the output before they are deleted:
+    * `VirtualMachineInstanceMigration`, `VirtualMachineRestore`, `VirtualMachineSnapshot`,
+      `VirtualMachineExport`
+    * `VirtualMachine`, `VirtualMachineInstance`
+    * `DataImportCron`, `DataSource`, `DataVolume` (the PVCs owned by the DataVolumes are
+      removed with them)
+    * the test VM namespace (`ocp_virt.test_vm.namespace`) and the
+      `openshift-virtualization-os-images` namespace (golden images)
+
+  Before deleting, `spec.enableCommonBootImageImport` of the HyperConverged CR is set to
+  `false` so that the operator does not re-create the golden image DataImportCrons and
+  DataVolumes, and the HyperConverged deletion is retried (up to 6 times, 10 s apart) while
+  the DataVolumes are being garbage collected. Standalone PVCs that are not owned by a
+  DataVolume, and volume snapshots, are not removed.
 * Cluster operators and compute nodes are not affected.
 * StorageClasses, PVCs, and NFD node labels are **not** removed by this playbook.
 * `operators.yaml` must still be present (same requirement as the install playbook).

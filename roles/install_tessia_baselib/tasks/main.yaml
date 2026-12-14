@@ -172,6 +172,23 @@
   ansible.builtin.git:
     repo: https://gitlab.com/tessia-project/tessia-baselib.git
     dest: "{{ tessia_baselib_workdir }}"
+    version: master
+  when:
+    - tessia_python is not defined
+    - ansible_os_family | default('') in ['RedHat', 'CentOS']
+
+# tessia-baselib requires jsonschema<=4.14.0, but RHEL ships a newer jsonschema
+# via rpm (no pip RECORD file), so pip cannot uninstall it and fails with
+# "uninstall-no-record-file". --ignore-installed installs the required version
+# into /usr/local without trying to remove the rpm-owned copy.
+- name: Install jsonschema<=4.14.0 via pip3, ignoring rpm-installed copy (RHEL/CentOS)
+  ansible.builtin.command:
+    argv:
+      - pip3
+      - install
+      - --ignore-installed
+      - "jsonschema<=4.14.0,>=2.5.1"
+  changed_when: true
   when:
     - tessia_python is not defined
     - ansible_os_family | default('') in ['RedHat', 'CentOS']
@@ -259,12 +276,11 @@
 - name: Show resolved tessia_python
   ansible.builtin.debug:
     msg: "tessia-baselib ready — interpreter: {{ tessia_python }}"
-    
+
 # stomp.py 6.x changed the SSL API (use_ssl="SSL" no longer works) and breaks
 # zhmcclient's NotificationReceiver which is used for HMC OS messages.
 # Pin to the last known-good 4.x release.
 - name: Pin stomp.py to 4.1.24 for zhmcclient HMC OS messages compatibility
-  pip:
+  ansible.builtin.pip:
     name: stomp.py==4.1.24
     executable: pip3
-

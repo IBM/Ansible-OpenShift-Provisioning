@@ -4,12 +4,17 @@
 # Removes OpenShift Virtualization, cert-manager, and NFD from the cluster
 # in reverse installation order. Follows OCP 4.22 uninstall procedure (§4.3).
 #
-# DESTRUCTIVE — all VMs and VMIs must be deleted before running.
+# DESTRUCTIVE — all VMs, VMIs and DataVolumes must be deleted before running, or
+# pass -e ocp_virt_uninstall_force=true to delete them (in ALL namespaces) automatically.
 # Requires: cluster accessible (oc + kubeconfig on bastion).
 #
 # Usage:
 #   ansible-playbook playbooks/operators/uninstall_ocp_virt.yaml \
 #     -e ocp_virt_uninstall_confirm=true --ask-vault-pass
+#
+# Remove all VMs, DataVolumes and related objects as well:
+#   ansible-playbook playbooks/operators/uninstall_ocp_virt.yaml \
+#     -e ocp_virt_uninstall_confirm=true -e ocp_virt_uninstall_force=true --ask-vault-pass
 
 - name: Uninstall OpenShift Virtualization
   hosts: bastion

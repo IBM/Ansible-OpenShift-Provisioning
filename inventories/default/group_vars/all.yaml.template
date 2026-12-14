@@ -67,8 +67,8 @@ env:
   redhat:
     username: #X
     password: "{{ vault_rh_pass }}"
-    rhel_activation_key: #X
-    rhel_organization: #X
+    activation_key: #X
+    organization: #X
     manage_subscription: True
     # Make sure to enclose pull_secret in 'single quotes'
     pull_secret: #'X'
@@ -198,6 +198,14 @@ env:
 # ABI: set as additionalNTPSources in agent-config.yaml and as chrony MachineConfig (master + worker).
 #  ntp_servers:
 #    - 2.rhel.pool.ntp.org
+
+# (Optional, ABI on LPAR only) How the LPARs are booted: 'sequential' (default) or 'parallel'.
+# parallel: the rendezvous host (first control node) is booted first, then the other LPARs are
+# booted in parallel, at most lpar_boot_parallel_max at a time (default 3).
+# Every LPAR boot opens its own HMC session. With more than 3 LPARs a warning is shown, because
+# parallel boot might cause problems on HMC level (busy errors, timeouts, exhausted HMC sessions).
+#  lpar_boot_mode: sequential
+#  lpar_boot_parallel_max: 3
 
 #jumphost if network mode is NAT
   jumphost:

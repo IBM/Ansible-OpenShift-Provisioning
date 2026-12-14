@@ -10,3 +10,8 @@ ocpinst_dir: ~/ocpinst
 # Deactivate the LPAR before booting if it is already running.
 # Set to false only if you are certain the LPAR is already powered off.
 deactivate_lpar_before_boot: true
+
+# Internal switch, do not set it in group_vars/all.yaml. tasks/boot_batch.yaml sets it to true to
+# only start the boot of an LPAR as an asynchronous job, so that several LPARs can boot at the
+# same time. Select the boot mode with env.lpar_boot_mode (sequential or parallel) instead.
+abi_lpar_boot_async: false

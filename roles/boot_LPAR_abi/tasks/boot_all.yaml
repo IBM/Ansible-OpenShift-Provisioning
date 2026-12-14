@@ -1,0 +1,71 @@
+---
+# Entry point to boot all LPAR nodes of an ABI cluster (control nodes first, then compute nodes).
+# Use it with: include_role: name=boot_LPAR_abi, tasks_from=boot_all
+#
+# env.lpar_boot_mode (default: sequential)
+#   sequential - one LPAR after the other (original behaviour).
+#   parallel   - the rendezvous host (first control node) is booted and awaited first,
+#                the remaining nodes are then booted in parallel. At most
+#                env.lpar_boot_parallel_max (default: 3) boots run at the same time.
+#                Each boot opens its own session on the HMC, see the warning below.
+- name: Set LPAR boot mode and the list of LPAR nodes to boot
+  ansible.builtin.set_fact:
+    abi_lpar_boot_mode: "{{ env.lpar_boot_mode | default('sequential') | string | lower }}"
+    abi_lpar_boot_parallel_max: "{{ env.lpar_boot_parallel_max | default(3) | int }}"
+    abi_lpar_boot_nodes: >-
+      {{ env.cluster.nodes.control.vm_name
+      + (env.cluster.nodes.compute.vm_name | default([]) | select('string') | list) }}
+
+- name: Validate LPAR boot mode
+  ansible.builtin.assert:
+    that:
+      - abi_lpar_boot_mode in ['sequential', 'parallel']
+      - abi_lpar_boot_parallel_max | int >= 1
+    fail_msg: >-
+      env.lpar_boot_mode must be 'sequential' or 'parallel' (got '{{ abi_lpar_boot_mode }}')
+      and env.lpar_boot_parallel_max must be an integer >= 1
+      (got '{{ env.lpar_boot_parallel_max | default(3) }}').
+    quiet: true
+
+- name: Warn about parallel LPAR boot with more than 3 LPARs
+  ansible.builtin.debug:
+    msg:
+      - "WARNING: env.lpar_boot_mode is 'parallel' and {{ abi_lpar_boot_nodes | length }} LPARs are defined."
+      - >-
+        Booting several LPARs at the same time opens one HMC API session per LPAR and
+        sends a burst of requests (deactivate, load, OS message polling) to the HMC and
+        the CPC. With more than 3 LPARs this might cause problems on HMC level, such as
+        busy errors, timeouts or exhausted HMC sessions.
+      - >-
+        At most {{ abi_lpar_boot_parallel_max }} LPARs are booted at the same time
+        (env.lpar_boot_parallel_max). Set env.lpar_boot_mode to 'sequential' if you see
+        HMC errors.
+  when:
+    - abi_lpar_boot_mode == 'parallel'
+    - abi_lpar_boot_nodes | length > 3
+
+- name: Boot LPAR nodes with ABI agent one after the other
+  ansible.builtin.include_role:
+    name: boot_LPAR_abi
+  loop: "{{ abi_lpar_boot_nodes }}"
+  loop_control:
+    loop_var: item
+  when: abi_lpar_boot_mode == 'sequential'
+
+- name: Boot LPAR nodes with ABI agent in parallel
+  when: abi_lpar_boot_mode == 'parallel'
+  block:
+    # The rendezvous host (control.ip[0], the first control node) is booted and awaited first.
+    - name: Boot the rendezvous host
+      ansible.builtin.include_role:
+        name: boot_LPAR_abi
+      loop: "{{ abi_lpar_boot_nodes[:1] }}"
+      loop_control:
+        loop_var: item
+
+    - name: Boot the remaining LPAR nodes in batches
+      ansible.builtin.include_tasks: boot_batch.yaml
+      loop: "{{ abi_lpar_boot_nodes[1:] | batch(abi_lpar_boot_parallel_max | int) | list }}"
+      loop_control:
+        loop_var: abi_lpar_batch
+        label: "{{ abi_lpar_batch | join(', ') }}"
