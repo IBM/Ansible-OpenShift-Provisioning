@@ -37,10 +37,8 @@
       {%- set ctrl = env.cluster.nodes.control -%}
       {%- set comp = env.cluster.nodes.compute | default({}) -%}
       {%- if ctrl.vm_name is defined and item in ctrl.vm_name and (ctrl.mac | default([])) | length > ctrl.vm_name.index(item) -%}
-      {{ ctrl.mac[ctrl.vm_name.index(item)] }}
-      {%- elif comp.vm_name is defined and item in comp.vm_name and (comp.mac | default([])) | length > comp.vm_name.index(item) -%}
-      {{ comp.mac[comp.vm_name.index(item)] }}
-      {%- endif -%}
+      {{ ctrl.mac[ctrl.vm_name.index(item)] }}{%- elif comp.vm_name is defined and item in comp.vm_name and (comp.mac | default([])) | length > comp.vm_name.index(item) -%}
+      {{ comp.mac[comp.vm_name.index(item)] }}{%- endif -%}
 
 - name: Getting boot script for ABI
   ansible.builtin.template:
@@ -55,7 +53,7 @@
     mode: '0644'
 
 - name: Read genericdvd.prm content
-  ansible.builtin.shell: cat {{ ocpinst_dir }}/genericdvd.prm
+  ansible.builtin.command: cat {{ ocpinst_dir }}/genericdvd.prm
   register: prm_content
   changed_when: false
 

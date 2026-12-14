@@ -172,6 +172,7 @@
   ansible.builtin.git:
     repo: https://gitlab.com/tessia-project/tessia-baselib.git
     dest: "{{ tessia_baselib_workdir }}"
+    version: master
   when:
     - tessia_python is not defined
     - ansible_os_family | default('') in ['RedHat', 'CentOS']
@@ -275,12 +276,11 @@
 - name: Show resolved tessia_python
   ansible.builtin.debug:
     msg: "tessia-baselib ready — interpreter: {{ tessia_python }}"
-    
+
 # stomp.py 6.x changed the SSL API (use_ssl="SSL" no longer works) and breaks
 # zhmcclient's NotificationReceiver which is used for HMC OS messages.
 # Pin to the last known-good 4.x release.
 - name: Pin stomp.py to 4.1.24 for zhmcclient HMC OS messages compatibility
-  pip:
+  ansible.builtin.pip:
     name: stomp.py==4.1.24
     executable: pip3
-
