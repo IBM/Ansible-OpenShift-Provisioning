@@ -89,7 +89,7 @@
 
 # Section: Install NMState package
 - name: Install NMState package
-  ansible.builtin.yum:
+  ansible.builtin.dnf:
     name: nmstate
-    state: latest
+    state: present
     skip_broken: true

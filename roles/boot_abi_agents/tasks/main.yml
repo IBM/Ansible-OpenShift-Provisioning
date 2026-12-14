@@ -1,7 +1,7 @@
 ---
 - name: Add Route To Bastion From KVM Host.
   ansible.builtin.command: "ip route add {{ env.bastion.networking.ip }} via {{ env.bastion.networking.gateway }}"
-  ignore_errors: true
+  failed_when: false
 
 - name: Get and print virsh list
   block:
@@ -46,7 +46,7 @@
     {% if (install_config_vars.fips is defined and install_config_vars.fips) %}
     --extra-args "fips=1" \
     {% endif %}
-    {% if (install_config_vars.selinux is defined and install_config_vars.selinux==0) %}
+    {% if (install_config_vars.selinux is defined and install_config_vars.selinux == 0) %}
     --extra-args "selinux=0" \
     {% endif %}
     --memballoon none \
@@ -116,7 +116,7 @@
     {% if (install_config_vars.fips is defined and install_config_vars.fips) %}
     --extra-args "fips=1" \
     {% endif %}
-    {% if (install_config_vars.selinux is defined and install_config_vars.selinux==0) %}
+    {% if (install_config_vars.selinux is defined and install_config_vars.selinux == 0) %}
     --extra-args "selinux=0" \
     {% endif %}
     --memballoon none \
