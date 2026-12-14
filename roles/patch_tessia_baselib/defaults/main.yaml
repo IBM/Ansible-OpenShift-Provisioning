@@ -27,6 +27,9 @@
 #   9. ACTIVATE WAIT — After activating a "not-activated" LPAR, start() waits for it
 #                      to become active with zhmcclient's 60 s default, which is too
 #                      short on slow HMCs. Uses the configurable status_timeout.
+#  10. POLL ERRORS  — The REST polling of patch 8 swallowed every error, so a dead HMC
+#                      session looked like a silent console. 30 consecutive failures are
+#                      now raised, which aborts the boot and lets the caller log off.
 #
 # Set to false only if patches have been applied by another means and you do
 # not want the role to re-apply them on every bastion setup run.

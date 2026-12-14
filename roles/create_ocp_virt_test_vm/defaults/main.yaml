@@ -2,13 +2,26 @@
 # Defaults for the OCP Virt test VM role.
 # All values are overridden by ocp_virt.test_vm.* in operators.yaml.
 
+# Directory on the bastion where the rendered manifest is written.
+# Overridden in operators.yaml by ocp_virt_workdir.
+ocp_virt_workdir: /tmp/ocp_virt
+
 ocp_virt:
   test_vm:
+    # VM architecture: amd64 (x86), arm64 (ARM), s390x (IBM Z) or ppc64le (IBM Power).
+    # Must match the guest image and at least one schedulable node of the cluster.
+    architecture: s390x
+    # Login user and optional password (empty = key-only login), see operators.yaml.template.
+    user: cloud-user
+    password: ""
+    # Machine type; empty = derived from architecture (amd64: q35, arm64: virt,
+    # s390x: s390-ccw-virtio, ppc64le: pseries).
+    machine_type: ""
     name: ocp-virt-test
     namespace: ocp-virt-test
     image_url: ""
     disk_size: 20Gi
-    storage_class: ""
+    storage_class: ""      # String, list of storage classes (one VM per class) or "" = cluster default
     cpu_cores: 2
     memory: 4Gi
     ssh_public_key: ""

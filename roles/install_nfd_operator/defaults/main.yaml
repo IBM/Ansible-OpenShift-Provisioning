@@ -1,6 +1,10 @@
 ---
 # Default values for the Node Feature Discovery operator installation.
 
+# Directory on the bastion where the rendered manifests are written.
+# Overridden in operators.yaml by ocp_virt_workdir.
+ocp_virt_workdir: /tmp/ocp_virt
+
 nfd_namespace: openshift-nfd
 nfd_channel: stable
 # GA clusters: redhat-operators

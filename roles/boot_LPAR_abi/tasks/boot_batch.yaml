@@ -1,0 +1,20 @@
+---
+# Boot one batch of LPAR nodes (abi_lpar_batch) in parallel.
+# The boot of every node is started as an asynchronous job, then all jobs are awaited.
+# The per-node preparation in main.yaml runs one node after the other and is quick;
+# the command line is fully rendered when a job is started, so jobs do not share state.
+- name: Start with an empty list of boot jobs
+  ansible.builtin.set_fact:
+    abi_lpar_boot_jobs: []
+
+- name: Start the boot of the LPAR nodes of this batch
+  ansible.builtin.include_role:
+    name: boot_LPAR_abi
+  vars:
+    abi_lpar_boot_async: true
+  loop: "{{ abi_lpar_batch }}"
+  loop_control:
+    loop_var: item
+
+- name: Wait for the boot jobs and check the result
+  ansible.builtin.include_tasks: collect.yaml

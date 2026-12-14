@@ -16,6 +16,10 @@
 #   /home/<user>/.kube/config       — non-root bastion user
 ocp_virt_kubeconfig: ~/ocpinst/auth/kubeconfig
 
+# Directory on the bastion where the generated manifests (and the virtctl download)
+# are written. Created automatically if it does not exist. Optional; default /tmp/ocp_virt.
+# ocp_virt_workdir: /tmp/ocp_virt
+
 # ---------------------------------------------------------------------------
 # Optional component toggles
 # ---------------------------------------------------------------------------
@@ -73,7 +77,10 @@ ocp_virt:
     name: kubevirt-hyperconverged
     namespace: openshift-cnv
 
-    # CPU model exposed to VMs.
+    # CPU model exposed to VMs (spec.defaultCPUModel of the HyperConverged CR).
+    # The genNN values below are IBM Z / LinuxONE (s390x) models only. They are not
+    # valid for ARM (aarch64) or x86 clusters: on those, set this to '' (empty string)
+    # so the field is omitted and the cluster default is used.
     # IBM Z / LinuxONE values (QEMU cpu_models.c name → hardware):
     #   gen15a  — z15 T01 / LinuxONE III (model 8561)
     #   gen15b  — z15 T02 / LinuxONE III (model 8562)   ← OCP 4.22 documented default
@@ -81,7 +88,7 @@ ocp_virt:
     #   gen16b  — z16 / LinuxONE 4 (model 3932)
     #   gen17a  — z17 (model 9175)
     #   gen17b  — z17 / LinuxONE 5 (model 9176)          ← requires QEMU >= 9.2 on nodes
-    # x86 clusters: set to '' (empty string) to use the cluster default.
+    # ARM (aarch64) and x86 clusters: set to '' (empty string) to use the cluster default.
     default_cpu_model: gen15b
 
     # Extra feature gates (map of gate-name: true/false).
@@ -123,27 +130,64 @@ ocp_virt:
 
     # keep: true  — leave the VM, its PVC, and namespace in place after verification.
     # keep: false — delete all test resources after the VM is verified Running (smoke test).
+    # Set keep: false when storage_class is a list of several classes: with true, one VM
+    # and its disks per class stay behind (the playbook prints a warning).
     keep: false
 
     # Unique name (used for the VirtualMachine, DataVolume, and test namespace).
     name: ocp-virt-test
     namespace: ocp-virt-test
 
+    # Architecture of the test VM. One of:
+    #   amd64    — x86_64        (machine type q35)
+    #   arm64    — ARM (aarch64) (machine type virt)
+    #   s390x    — IBM Z / LinuxONE (machine type s390-ccw-virtio)   <- default
+    #   ppc64le  — IBM Power     (machine type pseries)
+    # Must match the architecture of image_url AND of at least one schedulable node
+    # of the cluster: OpenShift Virtualization does not emulate other architectures.
+    # Remember to set hyperconverged.default_cpu_model: '' for every architecture
+    # except s390x.
+    architecture: s390x
+
+    # Machine type override. Leave empty ("") to derive it from architecture.
+    machine_type: ""
+
     # Required when create: true.
-    # An s390x qcow2 guest image reachable over HTTP(S) from the cluster nodes.
+    # A qcow2 guest image matching 'architecture', reachable over HTTP(S) from the
+    # cluster nodes.
     # Example: http://<file_server_ip>:<port>/pub/rhel-9-s390x-kvm.qcow2
     image_url: ""
 
     disk_size: 20Gi
 
-    # Storage class for the root disk PVC.
-    # Leave empty to use the cluster's default StorageClass.
+    # Storage class for the root disk PVC. Either:
+    #   - a single storage class:  storage_class: "my-class"
+    #   - a list of storage classes (one test VM per class, tested one after the other,
+    #     with a PASSED/FAILED result per class at the end):
+    #       storage_class:
+    #         - "ibm-spectrum-scale-sample"
+    #         - "ibm-spectrum-scale-fileset"
+    #   - empty ("") to use the cluster's default StorageClass.
+    # With a list the VMs are named <name>-1, <name>-2, ... (in list order). The total
+    # runtime grows with the number of classes (up to dv_timeout + vm_timeout each).
     storage_class: ""
 
     cpu_cores: 2
     memory: 4Gi
 
-    # SSH public key injected via cloud-init for user 'cloud-user'.
+    # Login user created/configured by cloud-init in the guest. 'cloud-user' is the
+    # RHEL convention; the Fedora cloud images default to 'fedora', but cloud-init
+    # renames the default user to this value.
+    user: cloud-user
+
+    # Optional password for the login user. Leave empty ("") for key-only login.
+    # When set, password SSH login is enabled in the guest (ssh_pwauth) and the
+    # password also works on the serial console ('virtctl console').
+    # The value is stored in clear text in the VirtualMachine resource; use it for
+    # test VMs only, and prefer a vault variable, e.g. "{{ vault_test_vm_password }}".
+    password: ""
+
+    # SSH public key injected via cloud-init for the login user above.
     # Leave empty ("") to automatically use the bastion's first available key
     # (~/.ssh/id_ed25519.pub, id_ecdsa.pub, or id_rsa.pub).
     # Set explicitly to use a specific key, or set to a literal key string.
@@ -157,7 +201,7 @@ ocp_virt:
     data_disk:
       create: false
       size: 10Gi
-      # Leave empty to use the same storage class as the root disk.
+      # Leave empty to use the same storage class as the root disk (of each tested class).
       storage_class: ""
 
     # Live migration test (optional). After the VM is Ready, a

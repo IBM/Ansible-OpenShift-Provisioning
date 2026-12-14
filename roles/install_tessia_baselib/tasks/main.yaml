@@ -176,6 +176,22 @@
     - tessia_python is not defined
     - ansible_os_family | default('') in ['RedHat', 'CentOS']
 
+# tessia-baselib requires jsonschema<=4.14.0, but RHEL ships a newer jsonschema
+# via rpm (no pip RECORD file), so pip cannot uninstall it and fails with
+# "uninstall-no-record-file". --ignore-installed installs the required version
+# into /usr/local without trying to remove the rpm-owned copy.
+- name: Install jsonschema<=4.14.0 via pip3, ignoring rpm-installed copy (RHEL/CentOS)
+  ansible.builtin.command:
+    argv:
+      - pip3
+      - install
+      - --ignore-installed
+      - "jsonschema<=4.14.0,>=2.5.1"
+  changed_when: true
+  when:
+    - tessia_python is not defined
+    - ansible_os_family | default('') in ['RedHat', 'CentOS']
+
 # RHEL 8: setup.py egg_info works with the system setuptools — use plain install.
 - name: Install tessia-baselib from cloned source via pip3 (RHEL 8)
   ansible.builtin.shell: |

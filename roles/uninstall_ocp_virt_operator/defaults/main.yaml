@@ -10,6 +10,16 @@ ocp_virt_kubeconfig: "{{ ocpinst_dir | default('~/ocpinst') }}/auth/kubeconfig"
 #   ansible-playbook playbooks/operators/uninstall_ocp_virt.yaml \
 #     -e ocp_virt_uninstall_confirm=true --ask-vault-pass
 
+# Force mode: delete ALL VirtualMachines, VMIs, snapshots/restores/exports, migrations,
+# DataVolumes, DataSources and DataImportCrons in ALL namespaces, plus the test VM and golden
+# image namespaces, before the operator is removed. Without it the uninstall stops when VMs
+# or DataVolumes exist (CDI refuses to be uninstalled while DataVolumes exist).
+# Like the confirm flag, pass it on the command line:
+#
+#   ansible-playbook playbooks/operators/uninstall_ocp_virt.yaml \
+#     -e ocp_virt_uninstall_confirm=true -e ocp_virt_uninstall_force=true --ask-vault-pass
+ocp_virt_uninstall_force: false
+
 # Seconds to wait for each namespace to fully terminate after deletion.
 ocp_virt_uninstall_ns_timeout: 300
 

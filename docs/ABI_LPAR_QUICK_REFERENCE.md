@@ -184,7 +184,6 @@ hosts:
 ## 📚 Related Documentation
 
 - **Full Guide**: `docs/abi-lpar-configuration.md`
-- **Implementation Details**: `docs/IMPLEMENTATION_SUMMARY_ABI_LPAR.md`
 - **Boot Troubleshooting**: `docs/troubleshooting-lpar-abi-boot.md`
 - **Main Docs**: https://ibm.github.io/Ansible-OpenShift-Provisioning/
 

@@ -2,7 +2,8 @@
 # Uninstall OpenShift Virtualization and its prerequisite operators
 # (cert-manager, NFD) in reverse installation order.
 #
-# DESTRUCTIVE — all VMs and VMIs must be removed before running.
+# DESTRUCTIVE — all VMs, VMIs and DataVolumes must be removed before running, or
+# pass -e ocp_virt_uninstall_force=true to remove them (in all namespaces) first.
 # Pass -e ocp_virt_uninstall_confirm=true to proceed.
 
 ###############################################################################
@@ -18,6 +19,80 @@
       Refusing to uninstall. Pass -e ocp_virt_uninstall_confirm=true on the
       ansible-playbook command line to confirm you want to remove OpenShift
       Virtualization, cert-manager, and NFD from the cluster.
+
+###############################################################################
+# Force: remove all VMs, DataVolumes and related objects first
+###############################################################################
+# Only with -e ocp_virt_uninstall_force=true (in addition to the confirm flag).
+# Removes these objects in ALL namespaces, not only the ones created by this project.
+
+- name: "Uninstall | force | list the objects that will be deleted"
+  ansible.builtin.command: >-
+    oc get virtualmachines.kubevirt.io,virtualmachineinstances.kubevirt.io,datavolumes.cdi.kubevirt.io
+    --all-namespaces
+  changed_when: false
+  failed_when: false
+  register: _force_list
+  when: ocp_virt_uninstall_force | bool
+
+- name: "Uninstall | force | show the objects that will be deleted"
+  ansible.builtin.debug:
+    msg: "{{ ['FORCE: deleting all of the following objects in all namespaces:'] + _force_list.stdout_lines | default([]) }}"
+  when: ocp_virt_uninstall_force | bool
+
+# Stop HCO from re-creating the golden image DataImportCrons / DataVolumes while deleting.
+- name: "Uninstall | force | disable common boot image import"
+  ansible.builtin.command: >-
+    oc patch hyperconverged {{ ocp_virt.hyperconverged.name }}
+    -n {{ ocp_virt.hyperconverged.namespace }}
+    --type merge -p '{"spec":{"enableCommonBootImageImport":false}}'
+  changed_when: true
+  failed_when: false
+  when: ocp_virt_uninstall_force | bool
+
+# Order matters: migrations/snapshots/exports, then VMs and VMIs, then CDI objects.
+# A missing CRD (already uninstalled) is not an error.
+- name: "Uninstall | force | delete VMs, DataVolumes and related objects"
+  ansible.builtin.command: >-
+    oc delete {{ item }} --all --all-namespaces --ignore-not-found
+    --timeout={{ ocp_virt_uninstall_ns_timeout }}s
+  loop:
+    - virtualmachineinstancemigrations.kubevirt.io
+    - virtualmachinerestores.snapshot.kubevirt.io
+    - virtualmachinesnapshots.snapshot.kubevirt.io
+    - virtualmachineexports.export.kubevirt.io
+    - virtualmachines.kubevirt.io
+    - virtualmachineinstances.kubevirt.io
+    - dataimportcrons.cdi.kubevirt.io
+    - datasources.cdi.kubevirt.io
+    - datavolumes.cdi.kubevirt.io
+  register: _force_del
+  failed_when:
+    - _force_del.rc != 0
+    - "'have a resource type' not in _force_del.stderr"
+  changed_when: true
+  when: ocp_virt_uninstall_force | bool
+
+- name: "Uninstall | force | delete the test VM namespace and the golden image namespace"
+  ansible.builtin.command: >-
+    oc delete namespace {{ item }} --ignore-not-found
+    --timeout={{ ocp_virt_uninstall_ns_timeout }}s
+  loop:
+    - "{{ (ocp_virt.test_vm | default({})).namespace | default('ocp-virt-test') }}"
+    - openshift-virtualization-os-images
+  changed_when: true
+  when: ocp_virt_uninstall_force | bool
+
+- name: "Uninstall | force | wait until all DataVolumes are gone"
+  ansible.builtin.command: >-
+    oc get datavolumes.cdi.kubevirt.io --all-namespaces --no-headers
+  register: _force_dv
+  until: _force_dv.rc != 0 or _force_dv.stdout | trim | length == 0
+  retries: "{{ (ocp_virt_uninstall_ns_timeout | int / 10) | round(0, 'ceil') | int }}"
+  delay: 10
+  changed_when: false
+  failed_when: false
+  when: ocp_virt_uninstall_force | bool
 
 ###############################################################################
 # Pre-flight: no running workloads
@@ -36,11 +111,32 @@
     msg: >-
       Found VirtualMachine or VirtualMachineInstance objects still present on
       the cluster. Delete all VMs and VMIs before uninstalling OpenShift
-      Virtualization:
+      Virtualization, or pass -e ocp_virt_uninstall_force=true to delete them
+      (and all DataVolumes) automatically:
       {{ _existing_vms.stdout }}
   when:
     - _existing_vms.rc == 0
     - _existing_vms.stdout | trim | length > 0
+
+# CDI rejects the HyperConverged deletion while DataVolumes exist.
+- name: "Uninstall | check for existing DataVolumes"
+  ansible.builtin.command: >-
+    oc get datavolumes.cdi.kubevirt.io --all-namespaces --no-headers
+  changed_when: false
+  register: _existing_dvs
+  failed_when: false
+
+- name: "Uninstall | fail if DataVolumes still exist"
+  ansible.builtin.fail:
+    msg: >-
+      Found DataVolume objects still present on the cluster; CDI refuses to be
+      uninstalled while they exist. Delete them, or pass
+      -e ocp_virt_uninstall_force=true to delete all VMs and DataVolumes
+      automatically:
+      {{ _existing_dvs.stdout }}
+  when:
+    - _existing_dvs.rc == 0
+    - _existing_dvs.stdout | trim | length > 0
 
 ###############################################################################
 # OCP Virt — HyperConverged CR, Subscription, CSV, CRDs, namespace
@@ -53,6 +149,10 @@
     --ignore-not-found
     --timeout={{ ocp_virt_uninstall_ns_timeout }}s
   register: _del_hco
+  # With force, retry: HCO/CDI may still see DataVolumes that are being garbage collected.
+  until: _del_hco.rc == 0 or 'have a resource type' in _del_hco.stderr
+  retries: "{{ 6 if (ocp_virt_uninstall_force | bool) else 0 }}"
+  delay: 10
   failed_when:
     - _del_hco.rc != 0
     - "'have a resource type' not in _del_hco.stderr"
@@ -199,3 +299,8 @@
       - "OpenShift Virtualization uninstall complete."
       - "OCP Virt CRDs removed. Cluster operators and compute nodes are unchanged."
       - "Note: StorageClasses, PVCs, and NFD node labels are not removed by this playbook."
+      - >-
+        {{ 'Force mode: all VMs, VMIs, DataVolumes and related objects were deleted first
+        (PVCs owned by DataVolumes are removed with them).'
+        if (ocp_virt_uninstall_force | bool)
+        else 'Tip: use -e ocp_virt_uninstall_force=true to also delete all VMs and DataVolumes automatically.' }}

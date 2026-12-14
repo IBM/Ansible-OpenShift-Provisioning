@@ -186,36 +186,42 @@
 # Phase 2 — Operator installation
 ###############################################################################
 
+- name: "OCP Virt | Create manifest work directory"
+  ansible.builtin.file:
+    path: "{{ ocp_virt_workdir }}"
+    state: directory
+    mode: '0755'
+
 - name: "OCP Virt | Create Namespace manifest"
   ansible.builtin.template:
     src: Namespace.yaml.j2
-    dest: /root/ansible_workdir/ocp-virt-Namespace.yaml
+    dest: "{{ ocp_virt_workdir }}/ocp-virt-Namespace.yaml"
     mode: '0644'
 
 - name: "OCP Virt | Apply Namespace"
-  ansible.builtin.command: oc apply -f /root/ansible_workdir/ocp-virt-Namespace.yaml
+  ansible.builtin.command: oc apply -f {{ ocp_virt_workdir }}/ocp-virt-Namespace.yaml
   register: _ocp_virt_apply_namespace
   changed_when: "'unchanged' not in _ocp_virt_apply_namespace.stdout"
 
 - name: "OCP Virt | Create OperatorGroup manifest"
   ansible.builtin.template:
     src: OperatorGroup.yaml.j2
-    dest: /root/ansible_workdir/ocp-virt-OperatorGroup.yaml
+    dest: "{{ ocp_virt_workdir }}/ocp-virt-OperatorGroup.yaml"
     mode: '0644'
 
 - name: "OCP Virt | Apply OperatorGroup"
-  ansible.builtin.command: oc apply -f /root/ansible_workdir/ocp-virt-OperatorGroup.yaml
+  ansible.builtin.command: oc apply -f {{ ocp_virt_workdir }}/ocp-virt-OperatorGroup.yaml
   register: _ocp_virt_apply_operatorgroup
   changed_when: "'unchanged' not in _ocp_virt_apply_operatorgroup.stdout"
 
 - name: "OCP Virt | Create Subscription manifest"
   ansible.builtin.template:
     src: Subscription.yaml.j2
-    dest: /root/ansible_workdir/ocp-virt-Subscription.yaml
+    dest: "{{ ocp_virt_workdir }}/ocp-virt-Subscription.yaml"
     mode: '0644'
 
 - name: "OCP Virt | Apply Subscription"
-  ansible.builtin.command: oc apply -f /root/ansible_workdir/ocp-virt-Subscription.yaml
+  ansible.builtin.command: oc apply -f {{ ocp_virt_workdir }}/ocp-virt-Subscription.yaml
   register: _ocp_virt_apply_subscription
   changed_when: "'unchanged' not in _ocp_virt_apply_subscription.stdout"
 
@@ -256,11 +262,11 @@
 - name: "OCP Virt | Create HyperConverged manifest"
   ansible.builtin.template:
     src: HyperConverged.yaml.j2
-    dest: /root/ansible_workdir/ocp-virt-HyperConverged.yaml
+    dest: "{{ ocp_virt_workdir }}/ocp-virt-HyperConverged.yaml"
     mode: '0644'
 
 - name: "OCP Virt | Apply HyperConverged CR"
-  ansible.builtin.command: oc apply -f /root/ansible_workdir/ocp-virt-HyperConverged.yaml
+  ansible.builtin.command: oc apply -f {{ ocp_virt_workdir }}/ocp-virt-HyperConverged.yaml
   register: _ocp_virt_apply_hco
   changed_when: "'unchanged' not in _ocp_virt_apply_hco.stdout"
 

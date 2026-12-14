@@ -1,0 +1,60 @@
+---
+# Wait for the asynchronous boot jobs listed in abi_lpar_boot_jobs, fail if any of them
+# failed, then wait until all booted LPAR nodes answer on SSH.
+# All jobs were started before, so they run concurrently while they are awaited one by one.
+- name: Wait for the LPAR boot jobs to finish
+  ansible.builtin.async_status:
+    jid: "{{ lpar_job.job_id }}"
+  register: abi_lpar_boot_status
+  until: abi_lpar_boot_status.finished | default(false) | bool
+  retries: "{{ ((abi_lpar_boot_timeout | default(900) | int) // 10) + 6 }}"
+  delay: 10
+  failed_when: false
+  no_log: true
+  loop: "{{ abi_lpar_boot_jobs }}"
+  loop_control:
+    loop_var: lpar_job
+    label: "{{ lpar_job.node }}"
+
+- name: Collect the names of the failed LPAR boots
+  ansible.builtin.set_fact:
+    abi_lpar_boot_failed: >-
+      {{ abi_lpar_boot_jobs | map(attribute='node') | list
+      | difference(abi_lpar_boot_status.results
+      | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 0)
+      | map(attribute='lpar_job.node') | list) }}
+
+- name: Display boot output of the failed LPAR boots (stderr/stdout only - command hidden)
+  ansible.builtin.debug:
+    msg:
+      node: "{{ item.lpar_job.node }}"
+      rc: "{{ item.rc | default('no result (job lost or timed out)') }}"
+      stdout: "{{ item.stdout | default('') }}"
+      stderr: "{{ item.stderr | default('') }}"
+  loop: "{{ abi_lpar_boot_status.results }}"
+  loop_control:
+    label: "{{ item.lpar_job.node }}"
+  when: item.lpar_job.node in abi_lpar_boot_failed
+
+- name: Fail if booting any LPAR failed
+  ansible.builtin.fail:
+    msg: "Booting LPAR(s) {{ abi_lpar_boot_failed | join(', ') }} failed. See the output above."
+  when: abi_lpar_boot_failed | length > 0
+
+- name: Wait for the LPAR nodes to become reachable after kexec
+  ansible.builtin.wait_for:
+    host: "{{ lpar_job.ip }}"
+    port: 22
+    state: started
+    # The nodes were started at about the same time, so only the first one needs the initial delay.
+    delay: "{{ 30 if ansible_loop.first else 0 }}"
+    timeout: "{{ abi_lpar_boot_timeout | default(900) }}"
+  loop: "{{ abi_lpar_boot_jobs }}"
+  loop_control:
+    loop_var: lpar_job
+    extended: true
+    label: "{{ lpar_job.node }}"
+
+- name: Display boot result
+  ansible.builtin.debug:
+    msg: "Boot completed for LPAR(s) {{ abi_lpar_boot_jobs | map(attribute='node') | join(', ') }}"

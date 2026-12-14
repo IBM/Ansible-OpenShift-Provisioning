@@ -1,6 +1,10 @@
 ---
 # Default values for the cert-manager Operator for Red Hat OpenShift installation.
 
+# Directory on the bastion where the rendered manifests are written.
+# Overridden in operators.yaml by ocp_virt_workdir.
+ocp_virt_workdir: /tmp/ocp_virt
+
 cert_manager_namespace: cert-manager-operator
 # Namespace where the operator deploys the cert-manager operand pods
 cert_manager_operand_namespace: cert-manager

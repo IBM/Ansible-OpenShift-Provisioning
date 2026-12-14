@@ -3,36 +3,42 @@
 # NFD labels cluster nodes with hardware capability data used by OCP Virt
 # to schedule VMs on nodes with the correct CPU features (e.g. gen15b on s390x).
 
+- name: NFD | Create manifest work directory
+  ansible.builtin.file:
+    path: "{{ ocp_virt_workdir }}"
+    state: directory
+    mode: '0755'
+
 - name: NFD | Create Namespace manifest
   ansible.builtin.template:
     src: Namespace.yaml.j2
-    dest: /root/ansible_workdir/nfd-Namespace.yaml
+    dest: "{{ ocp_virt_workdir }}/nfd-Namespace.yaml"
     mode: '0644'
 
 - name: NFD | Apply Namespace
-  ansible.builtin.command: oc apply -f /root/ansible_workdir/nfd-Namespace.yaml
+  ansible.builtin.command: oc apply -f {{ ocp_virt_workdir }}/nfd-Namespace.yaml
   register: _nfd_apply_namespace
   changed_when: "'unchanged' not in _nfd_apply_namespace.stdout"
 
 - name: NFD | Create OperatorGroup manifest
   ansible.builtin.template:
     src: OperatorGroup.yaml.j2
-    dest: /root/ansible_workdir/nfd-OperatorGroup.yaml
+    dest: "{{ ocp_virt_workdir }}/nfd-OperatorGroup.yaml"
     mode: '0644'
 
 - name: NFD | Apply OperatorGroup
-  ansible.builtin.command: oc apply -f /root/ansible_workdir/nfd-OperatorGroup.yaml
+  ansible.builtin.command: oc apply -f {{ ocp_virt_workdir }}/nfd-OperatorGroup.yaml
   register: _nfd_apply_operatorgroup
   changed_when: "'unchanged' not in _nfd_apply_operatorgroup.stdout"
 
 - name: NFD | Create Subscription manifest
   ansible.builtin.template:
     src: Subscription.yaml.j2
-    dest: /root/ansible_workdir/nfd-Subscription.yaml
+    dest: "{{ ocp_virt_workdir }}/nfd-Subscription.yaml"
     mode: '0644'
 
 - name: NFD | Apply Subscription
-  ansible.builtin.command: oc apply -f /root/ansible_workdir/nfd-Subscription.yaml
+  ansible.builtin.command: oc apply -f {{ ocp_virt_workdir }}/nfd-Subscription.yaml
   register: _nfd_apply_subscription
   changed_when: "'unchanged' not in _nfd_apply_subscription.stdout"
 
