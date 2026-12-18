@@ -1,0 +1,5 @@
+---
+- name: Restart named for dns zone forward
+  ansible.builtin.systemd:
+    name: named
+    state: restarted

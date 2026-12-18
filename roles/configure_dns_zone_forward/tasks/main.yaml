@@ -1,0 +1,87 @@
+---
+- name: Validate dns_forward_target
+  ansible.builtin.assert:
+    that: dns_forward_target in ['infra', 'management']
+    fail_msg: "dns_forward_target must be 'infra' or 'management', got '{{ dns_forward_target }}'."
+    quiet: true
+
+- name: Resolve nameserver and API URL of the cluster to forward to (infra)
+  ansible.builtin.set_fact:
+    dns_fwd_target_ns: >-
+      {{ (hcp.external_infra | default({})).nameserver | default('', true)
+         | default(hcp.infra_cluster_nameserver | default('', true), true) }}
+    dns_fwd_target_api_url: >-
+      {{ (hcp.external_infra | default({})).oc_url | default('', true)
+         | default(hcp.infra_oc_url | default('', true), true) }}
+    dns_fwd_ns_var: hcp.external_infra.nameserver
+    dns_fwd_url_var: hcp.external_infra.oc_url
+  when: dns_forward_target == 'infra'
+
+- name: Resolve nameserver and API URL of the cluster to forward to (management)
+  ansible.builtin.set_fact:
+    dns_fwd_target_ns: "{{ hcp.mgmt_cluster_nameserver | default('', true) }}"
+    dns_fwd_target_api_url: "{{ hcp.oc_url | default('', true) }}"
+    dns_fwd_ns_var: hcp.mgmt_cluster_nameserver
+    dns_fwd_url_var: hcp.oc_url
+  when: dns_forward_target == 'management'
+
+- name: Derive the cluster domain from the API URL
+  ansible.builtin.set_fact:
+    dns_fwd_target_domain: >-
+      {{ (dns_fwd_target_api_url | trim | urlsplit('hostname') | regex_replace('^api\.', ''))
+         if (dns_fwd_target_api_url | trim | length > 0) else '' }}
+
+- name: Skip DNS zone forward when nothing is configured for cluster type {{ dns_forward_target }}
+  ansible.builtin.debug:
+    msg: >-
+      {{ dns_fwd_ns_var }} and {{ dns_fwd_url_var }} are not set, skipping DNS zone forward
+      for the {{ dns_forward_target }} cluster.
+  when:
+    - not dns_forward_required
+    - dns_fwd_target_ns | trim | length == 0
+    - dns_fwd_target_api_url | trim | length == 0
+
+- name: Fail when the DNS forward settings are incomplete
+  ansible.builtin.fail:
+    msg: >-
+      Cannot configure the DNS zone forward for the {{ dns_forward_target }} cluster.
+      Set both {{ dns_fwd_ns_var }} (currently '{{ dns_fwd_target_ns | trim }}')
+      and {{ dns_fwd_url_var }} (currently '{{ dns_fwd_target_api_url | trim }}') in hcp-kubevirt.yaml.
+  when:
+    - (dns_fwd_target_ns | trim | length == 0) or (dns_fwd_target_api_url | trim | length == 0)
+    - dns_forward_required or (dns_fwd_target_ns | trim | length > 0) or (dns_fwd_target_api_url | trim | length > 0)
+
+- name: Forward the cluster domain to its nameserver for cluster type {{ dns_forward_target }}
+  when:
+    - dns_fwd_target_ns | trim | length > 0
+    - dns_fwd_target_domain | length > 0
+  block:
+    - name: Check if /etc/named.conf exists
+      ansible.builtin.stat:
+        path: /etc/named.conf
+      register: dns_fwd_named_conf
+
+    - name: Check if a zone for the cluster domain is already defined for cluster type {{ dns_forward_target }}
+      ansible.builtin.command: grep -qF 'zone "{{ dns_fwd_target_domain }}"' /etc/named.conf
+      register: dns_fwd_zone_check
+      changed_when: false
+      failed_when: false
+      when: dns_fwd_named_conf.stat.exists
+
+    # A zone-level forward sends only this domain to the peer nameserver and leaves the
+    # global forwarders untouched (named allows a single global forwarders statement).
+    - name: Add forward zone for the cluster domain for cluster type {{ dns_forward_target }}
+      ansible.builtin.blockinfile:
+        path: /etc/named.conf
+        marker: "// {mark} ANSIBLE MANAGED: forward {{ dns_fwd_target_domain }}"
+        block: |
+          zone "{{ dns_fwd_target_domain }}" IN {
+              type forward;
+              forward only;
+              forwarders { {{ dns_fwd_target_ns | trim }}; };
+          };
+        validate: named-checkconf %s
+      when:
+        - dns_fwd_named_conf.stat.exists
+        - dns_fwd_zone_check.rc != 0
+      notify: Restart named for dns zone forward

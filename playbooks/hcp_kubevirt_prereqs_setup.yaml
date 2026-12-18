@@ -11,9 +11,24 @@
         name: "{{ hcp.mgmt_cluster_bastion.ip }}"
         groups: mgmt_bastion
         ansible_user: root
-        ansible_ssh_private_key_file: "{{ lookup('env', 'HOME') + '/.ssh/' + (hcp.ansible_key_name | default('ansible-ocpz', true)) }}"
+        ansible_ssh_private_key_file: >-
+          {{ lookup('env', 'HOME') + '/.ssh/' + (hcp.ansible_key_name | default('ansible-ocpz', true)) }}
         ansible_connection: ssh
         inventory_dir: "{{ playbook_dir }}/../inventories/default"
+
+# Configure DNS Forwarder on Management Cluster Bastion (if external infra configured)
+- name: Configure DNS Forwarder on Management Cluster Bastion (if external infra configured)
+  hosts: mgmt_bastion
+  become: true
+  gather_facts: false
+  vars_files:
+    - "{{ playbook_dir }}/../inventories/default/group_vars/secrets.yaml"
+    - "{{ playbook_dir }}/../inventories/default/group_vars/hcp-kubevirt.yaml"
+  roles:
+    - role: configure_dns_zone_forward
+      vars:
+        dns_forward_target: infra
+        dns_forward_required: false
 
 # Login to OCP Management Cluster (from bastion)
 - name: Login to OCP Management Cluster
