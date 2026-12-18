@@ -77,13 +77,13 @@
           when:
             - mgmt_named_conf.stat.exists
             - mgmt_zone_check.rc != 0
-          register: mgmt_zone_added
+          notify: Restart named on management bastion
 
-        - name: Restart named service on management bastion
-          ansible.builtin.systemd:
-            name: named
-            state: restarted
-          when: mgmt_zone_added is changed
+  handlers:
+    - name: Restart named on management bastion
+      ansible.builtin.systemd:
+        name: named
+        state: restarted
 
 # Configure DNS Forwarder on External Infra Cluster Bastion
 - name: Configure DNS Forwarder on External Infra Cluster Bastion
@@ -131,13 +131,13 @@
           when:
             - infra_named_conf.stat.exists
             - infra_zone_check.rc != 0
-          register: infra_zone_added
+          notify: Restart named on infra bastion
 
-        - name: Restart named service on infra bastion
-          ansible.builtin.systemd:
-            name: named
-            state: restarted
-          when: infra_zone_added is changed
+  handlers:
+    - name: Restart named on infra bastion
+      ansible.builtin.systemd:
+        name: named
+        state: restarted
 
 # Login to OCP External Infra Cluster, Create Namespace and Generate Kubeconfig
 - name: Login to OCP External Infra Cluster and Setup Kubeconfig

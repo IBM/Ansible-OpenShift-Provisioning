@@ -64,13 +64,13 @@
           when:
             - mgmt_named_conf.stat.exists
             - mgmt_zone_check.rc != 0
-          register: mgmt_zone_added
+          notify: Restart named on management bastion
 
-        - name: Restart named service on management bastion
-          ansible.builtin.systemd:
-            name: named
-            state: restarted
-          when: mgmt_zone_added is changed
+  handlers:
+    - name: Restart named on management bastion
+      ansible.builtin.systemd:
+        name: named
+        state: restarted
 
 # Login to OCP Management Cluster (from bastion)
 - name: Login to OCP Management Cluster
