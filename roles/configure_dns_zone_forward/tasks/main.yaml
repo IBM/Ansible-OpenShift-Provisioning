@@ -31,7 +31,7 @@
       {{ (dns_fwd_target_api_url | trim | urlsplit('hostname') | regex_replace('^api\.', ''))
          if (dns_fwd_target_api_url | trim | length > 0) else '' }}
 
-- name: Skip DNS zone forward when nothing is configured for the {{ dns_forward_target }} cluster
+- name: Skip DNS zone forward when nothing is configured for cluster type {{ dns_forward_target }}
   ansible.builtin.debug:
     msg: >-
       {{ dns_fwd_ns_var }} and {{ dns_fwd_url_var }} are not set, skipping DNS zone forward
@@ -51,7 +51,7 @@
     - (dns_fwd_target_ns | trim | length == 0) or (dns_fwd_target_api_url | trim | length == 0)
     - dns_forward_required or (dns_fwd_target_ns | trim | length > 0) or (dns_fwd_target_api_url | trim | length > 0)
 
-- name: Forward the {{ dns_forward_target }} cluster domain to its nameserver
+- name: Forward the cluster domain to its nameserver for cluster type {{ dns_forward_target }}
   when:
     - dns_fwd_target_ns | trim | length > 0
     - dns_fwd_target_domain | length > 0
@@ -61,7 +61,7 @@
         path: /etc/named.conf
       register: dns_fwd_named_conf
 
-    - name: Check if a zone for the {{ dns_forward_target }} cluster domain is already defined
+    - name: Check if a zone for the cluster domain is already defined for cluster type {{ dns_forward_target }}
       ansible.builtin.command: grep -qF 'zone "{{ dns_fwd_target_domain }}"' /etc/named.conf
       register: dns_fwd_zone_check
       changed_when: false
@@ -70,7 +70,7 @@
 
     # A zone-level forward sends only this domain to the peer nameserver and leaves the
     # global forwarders untouched (named allows a single global forwarders statement).
-    - name: Add forward zone for the {{ dns_forward_target }} cluster domain
+    - name: Add forward zone for the cluster domain for cluster type {{ dns_forward_target }}
       ansible.builtin.blockinfile:
         path: /etc/named.conf
         marker: "// {mark} ANSIBLE MANAGED: forward {{ dns_fwd_target_domain }}"
