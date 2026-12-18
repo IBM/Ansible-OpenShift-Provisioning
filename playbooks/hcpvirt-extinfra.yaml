@@ -1,0 +1,9 @@
+---
+- name: Setup inventory and SSH keys
+  import_playbook: setup_inventory_hcp_kubevirt.yaml
+
+- name: Run HCP KubeVirt prerequisites setup (management cluster)
+  import_playbook: hcp_kubevirt_prereqs_setup.yaml
+
+- name: Run HCP KubeVirt prerequisites setup (external infra cluster)
+  import_playbook: hcp_kubevirt_infra_prereqs_setup.yaml

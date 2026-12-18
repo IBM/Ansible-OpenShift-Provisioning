@@ -5,13 +5,7 @@ metadata:
   namespace: openshift-cnv
 spec:
   storagePools:
-    - pvcTemplate:
-        accessModes:
-          - ReadWriteOnce
-        resources:
-          requests:
-            storage: {{ hcp.hpp.storage_size }}
-      name: local
+    - name: local
       path: {{ hcp.hpp.storage_path }}
   workload:
     nodeSelector:
