@@ -43,7 +43,7 @@
       ansible.builtin.fail:
         msg: >-
           Set hcp.metallb.ip_pool or hcp.metallb.infra_ip_pool (string range or list of ranges),
-          for example 172.23.232.141-172.23.232.142.
+          for example 172.23.x.x-172.23.x.y.
       when: >
         active_ip_pool is not defined or
         (
