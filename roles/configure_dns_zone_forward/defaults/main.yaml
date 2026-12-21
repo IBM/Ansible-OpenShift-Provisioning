@@ -1,0 +1,10 @@
+---
+# Which cluster's domain queries are forwarded to its nameserver:
+#   infra       - run on the management bastion, forwards the external infra cluster domain
+#   management  - run on the infra bastion, forwards the management cluster domain
+dns_forward_target: infra
+
+# true  : fail with a clear message when the nameserver or API URL of the target is not set
+# false : skip silently when neither is set (no external infra configured),
+#         but still fail if only one of the two is set
+dns_forward_required: false
